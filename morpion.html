@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Morpion Infini</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #c9d1d9;
+      text-transform: uppercase;
+    }
+
+    /* Player panels */
+    .players {
+      display: flex;
+      gap: 20px;
+    }
+
+    .player-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 28px;
+      border-radius: 12px;
+      background: #161b22;
+      border: 2px solid transparent;
+      transition: border-color 0.25s, opacity 0.25s, transform 0.25s;
+      opacity: 0.45;
+      min-width: 130px;
+    }
+
+    .player-panel.active {
+      opacity: 1;
+      border-color: #388bfd;
+      transform: translateY(-3px);
+      box-shadow: 0 6px 20px rgba(56, 139, 253, 0.2);
+    }
+
+    .player-panel .label {
+      font-size: 0.85rem;
+      color: #8b949e;
+    }
+
+    .player-panel .count {
+      font-size: 0.78rem;
+      color: #6e7681;
+      margin-top: 2px;
+    }
+
+    /* Board */
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 110px);
+      grid-template-rows: repeat(3, 110px);
+      gap: 10px;
+      padding: 10px;
+      background: #161b22;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    .cell {
+      width: 110px;
+      height: 110px;
+      background: #1c2128;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cell.empty:hover {
+      background: #262d36;
+    }
+
+    .cell.occupied {
+      cursor: default;
+    }
+
+    /* Oldest piece: dimmed + dashed border warning */
+    .cell.oldest {
+      opacity: 0.55;
+    }
+
+    .cell.oldest::after {
+      content: '';
+      position: absolute;
+      inset: 5px;
+      border-radius: 7px;
+      border: 2px dashed rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+      animation: dash-pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes dash-pulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 0.8; }
+    }
+
+    /* Win highlight cell */
+    .cell.win-cell {
+      background: #1a3a1a;
+    }
+
+    /* Piece entrance animation */
+    .piece-svg {
+      animation: pop-in 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    @keyframes pop-in {
+      from { transform: scale(0.3); opacity: 0.2; }
+      to   { transform: scale(1);   opacity: 1;   }
+    }
+
+    /* Tooltip "sera retiré" */
+    .cell.oldest::before {
+      content: 'Prochain retiré';
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #30363d;
+      color: #c9d1d9;
+      font-size: 0.65rem;
+      white-space: nowrap;
+      padding: 3px 7px;
+      border-radius: 5px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 5;
+    }
+
+    .cell.oldest:hover::before {
+      opacity: 1;
+    }
+
+    /* Info bar */
+    #status {
+      font-size: 1rem;
+      color: #8b949e;
+      min-height: 1.4em;
+      text-align: center;
+    }
+
+    /* Rules */
+    .rules {
+      font-size: 0.78rem;
+      color: #6e7681;
+      max-width: 380px;
+      text-align: center;
+      line-height: 1.6;
+      border: 1px solid #21262d;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #161b22;
+    }
+
+    /* Reset button */
+    #reset-btn {
+      padding: 10px 30px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      background: #21262d;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    #reset-btn:hover {
+      background: #30363d;
+      border-color: #8b949e;
+    }
+
+    /* Win overlay */
+    .win-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      z-index: 100;
+      animation: fade-in 0.3s ease;
+    }
+
+    @keyframes fade-in {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .win-banner {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      animation: bounce-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    @keyframes bounce-in {
+      from { transform: scale(0.5); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    .win-sub {
+      font-size: 1rem;
+      color: #8b949e;
+    }
+
+    .win-overlay button {
+      padding: 12px 36px;
+      font-size: 1rem;
+      font-weight: 700;
+      background: #388bfd;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .win-overlay button:hover {
+      background: #58a6ff;
+      transform: scale(1.04);
+    }
+  </style>
+</head>
+<body>
+
+<h1>Morpion Infini</h1>
+
+<div class="players">
+  <div class="player-panel active" id="panel-x">
+    <svg width="48" height="48" viewBox="0 0 48 48">
+      <line x1="8" y1="8" x2="40" y2="40" stroke="#e74c3c" stroke-width="8" stroke-linecap="round"/>
+      <line x1="40" y1="8" x2="8" y2="40" stroke="#e74c3c" stroke-width="8" stroke-linecap="round"/>
+    </svg>
+    <span class="label">Joueur 1</span>
+    <span class="count" id="count-x">0 / 3 pièces</span>
+  </div>
+  <div class="player-panel" id="panel-o">
+    <svg width="48" height="48" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="16" stroke="#3498db" stroke-width="8" fill="none"/>
+    </svg>
+    <span class="label">Joueur 2</span>
+    <span class="count" id="count-o">0 / 3 pièces</span>
+  </div>
+</div>
+
+<div id="board"></div>
+
+<div id="status">Tour du Joueur 1 — placez votre croix</div>
+
+<div class="rules">
+  Chaque joueur peut avoir au plus <strong>3 pièces</strong> sur le plateau.<br>
+  Quand vous posez votre 3ème pièce sans aligner, la <strong>plus ancienne disparaît</strong>.<br>
+  Alignez 3 symboles pour gagner !
+</div>
+
+<button id="reset-btn">Nouvelle partie</button>
+
+<script>
+  // ─── State ─────────────────────────────────────────────────────────────────
+  let board, currentPlayer, placements, gameOver;
+
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],   // lignes
+    [0,3,6],[1,4,7],[2,5,8],   // colonnes
+    [0,4,8],[2,4,6]            // diagonales
+  ];
+
+  function init() {
+    board = Array(9).fill(null);
+    currentPlayer = 'X';
+    placements = { X: [], O: [] };
+    gameOver = false;
+    removeWinOverlay();
+    render();
+  }
+
+  // ─── Logic ─────────────────────────────────────────────────────────────────
+  function checkWin(player) {
+    return WIN_LINES.some(line => line.every(i => board[i] === player));
+  }
+
+  function getWinLine(player) {
+    return WIN_LINES.find(line => line.every(i => board[i] === player));
+  }
+
+  function handleClick(index) {
+    if (gameOver || board[index] !== null) return;
+
+    const p = currentPlayer;
+
+    // Place
+    board[index] = p;
+    placements[p].push(index);
+
+    // Win check (3 aligned)
+    if (checkWin(p)) {
+      gameOver = true;
+      render(getWinLine(p));
+      showWin(p);
+      return;
+    }
+
+    // If 3 pieces placed without win → remove oldest
+    if (placements[p].length === 3) {
+      const oldest = placements[p].shift();
+      board[oldest] = null;
+    }
+
+    // Switch turn
+    currentPlayer = p === 'X' ? 'O' : 'X';
+    render();
+  }
+
+  // ─── Rendering ─────────────────────────────────────────────────────────────
+  function render(winLine = null) {
+    const boardEl = document.getElementById('board');
+    boardEl.innerHTML = '';
+
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+
+      if (board[i]) {
+        const p = board[i];
+        cell.classList.add('occupied');
+
+        // Mark oldest piece (first in array → will be removed next turn if no win)
+        const isOldest =
+          placements[p].length === 2 && placements[p][0] === i;
+        if (isOldest) cell.classList.add('oldest');
+
+        if (winLine && winLine.includes(i)) cell.classList.add('win-cell');
+
+        cell.appendChild(makePieceSVG(p, winLine && winLine.includes(i)));
+      } else {
+        cell.classList.add('empty');
+        if (!gameOver) {
+          cell.addEventListener('click', () => handleClick(i));
+          // Hover preview
+          cell.addEventListener('mouseenter', () => {
+            cell.appendChild(makeGhostSVG(currentPlayer));
+          });
+          cell.addEventListener('mouseleave', () => {
+            const ghost = cell.querySelector('.ghost-svg');
+            if (ghost) ghost.remove();
+          });
+        }
+      }
+
+      boardEl.appendChild(cell);
+    }
+
+    // Player panels
+    const panels = { X: 'panel-x', O: 'panel-o' };
+    for (const [p, id] of Object.entries(panels)) {
+      const el = document.getElementById(id);
+      el.className = 'player-panel' + (currentPlayer === p && !gameOver ? ' active' : '');
+    }
+
+    // Piece counts
+    document.getElementById('count-x').textContent =
+      `${placements.X.length} / 3 pièces`;
+    document.getElementById('count-o').textContent =
+      `${placements.O.length} / 3 pièces`;
+
+    // Status bar
+    if (!gameOver) {
+      const name = currentPlayer === 'X' ? 'Joueur 1 — placez votre croix' : 'Joueur 2 — placez votre cercle';
+      document.getElementById('status').textContent = `Tour du ${name}`;
+    } else {
+      document.getElementById('status').textContent = '';
+    }
+  }
+
+  function makePieceSVG(player, highlight = false) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '72');
+    svg.setAttribute('height', '72');
+    svg.setAttribute('viewBox', '0 0 72 72');
+    svg.classList.add('piece-svg');
+
+    if (player === 'X') {
+      const color = highlight ? '#ff7b7b' : '#e74c3c';
+      addLine(svg, 12, 12, 60, 60, color, 10);
+      addLine(svg, 60, 12, 12, 60, color, 10);
+    } else {
+      const color = highlight ? '#74b9ff' : '#3498db';
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', '36'); c.setAttribute('cy', '36');
+      c.setAttribute('r', '24');
+      c.setAttribute('stroke', color);
+      c.setAttribute('stroke-width', '10');
+      c.setAttribute('fill', 'none');
+      svg.appendChild(c);
+    }
+    return svg;
+  }
+
+  function makeGhostSVG(player) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '72');
+    svg.setAttribute('height', '72');
+    svg.setAttribute('viewBox', '0 0 72 72');
+    svg.classList.add('ghost-svg');
+    svg.style.opacity = '0.25';
+    svg.style.pointerEvents = 'none';
+
+    if (player === 'X') {
+      addLine(svg, 12, 12, 60, 60, '#e74c3c', 10);
+      addLine(svg, 60, 12, 12, 60, '#e74c3c', 10);
+    } else {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', '36'); c.setAttribute('cy', '36');
+      c.setAttribute('r', '24');
+      c.setAttribute('stroke', '#3498db');
+      c.setAttribute('stroke-width', '10');
+      c.setAttribute('fill', 'none');
+      svg.appendChild(c);
+    }
+    return svg;
+  }
+
+  function addLine(svg, x1, y1, x2, y2, color, width) {
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+    l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    l.setAttribute('stroke', color);
+    l.setAttribute('stroke-width', width);
+    l.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(l);
+  }
+
+  // ─── Win overlay ───────────────────────────────────────────────────────────
+  function showWin(player) {
+    const name  = player === 'X' ? 'Joueur 1 (Croix)' : 'Joueur 2 (Cercle)';
+    const color = player === 'X' ? '#e74c3c' : '#3498db';
+
+    const overlay = document.createElement('div');
+    overlay.className = 'win-overlay';
+    overlay.id = 'win-overlay';
+    overlay.innerHTML = `
+      <div class="win-banner" style="color:${color}">${name} gagne !</div>
+      <div class="win-sub">3 symboles alignés</div>
+      <button onclick="init()">Rejouer</button>
+    `;
+    document.body.appendChild(overlay);
+  }
+
+  function removeWinOverlay() {
+    const el = document.getElementById('win-overlay');
+    if (el) el.remove();
+  }
+
+  // ─── Buttons ───────────────────────────────────────────────────────────────
+  document.getElementById('reset-btn').addEventListener('click', init);
+
+  // ─── Start ─────────────────────────────────────────────────────────────────
+  init();
+</script>
+</body>
+</html>
